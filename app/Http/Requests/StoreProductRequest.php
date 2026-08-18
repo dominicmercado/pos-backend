@@ -23,7 +23,7 @@ class StoreProductRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255',
+            'name' => 'required|string|max:255|unique:products',
             'base_unit' => 'required|string|max:100',
             'category_id' => 'nullable|exists:categories,id',
             'description' => 'nullable|string',
@@ -67,7 +67,9 @@ class StoreProductRequest extends FormRequest
             'selling_units.*.barcode' => [
                 'nullable',
                 'string',
+                'distinct',
                 'max:100',
+                'unique:product_selling_units,barcode',
             ],
 
             'selling_units.*.is_base_unit' => [

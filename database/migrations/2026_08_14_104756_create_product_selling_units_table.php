@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('sku')->unique()->nullable();
             $table->string('barcode')->unique()->nullable();
             $table->boolean('is_base_unit');
-            $table->unique(['product_id', 'name', 'conversion_qty']);
+            $table->unique(['product_id', 'display_name', 'conversion_qty']);
             $table->timestamps();
         });
     }

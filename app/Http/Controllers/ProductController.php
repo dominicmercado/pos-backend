@@ -5,10 +5,9 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Product;
-
-use Illuminate\Support\Facades\DB;
 use App\Models\ProductSellingUnit;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
@@ -72,23 +71,83 @@ class ProductController extends Controller
      */
     public function show(Product $product)
     {
-        //
-    }
+        $product->load([
+            'category',
+            'sellingUnits',
+        ]);
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Product $product)
-    {
-        //
+        return response()->json([
+            'data' => $product,
+        ]);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateProductRequest $request, Product $product)
-    {
-        //
+    public function update(
+        UpdateProductRequest $request,
+        Product $product
+    ): JsonResponse {
+        $validated = $request->validated();
+
+        DB::transaction(function () use ($validated, $product) {
+
+            $product->update([
+                'name' => $validated['name'],
+                'category_id' => $validated['category_id'] ?? null,
+                'base_unit' => $validated['base_unit'],
+                'description' => $validated['description'] ?? null,
+                'reorder_level' => $validated['reorder_level'] ?? 0,
+            ]);
+
+            $sellingUnits = $validated['selling_units'] ?? [];
+
+            $existingIds = collect($sellingUnits)
+                ->pluck('id')
+                ->filter()
+                ->map(fn ($id) => (int) $id);
+
+            // Delete selling units removed from the edit form
+            $product->sellingUnits()
+                ->whereNotIn('id', $existingIds)
+                ->delete();
+
+            foreach ($sellingUnits as $sellingUnit) {
+
+                if (! empty($sellingUnit['id'])) {
+
+                    // Existing selling unit → UPDATE
+                    $product->sellingUnits()
+                        ->where('id', $sellingUnit['id'])
+                        ->update([
+                            'display_name' => $sellingUnit['display_name'],
+                            'unit' => $sellingUnit['unit'],
+                            'conversion_qty' => $sellingUnit['conversion_qty'],
+                            'price' => $sellingUnit['price'],
+                            'sku' => $sellingUnit['sku'],
+                            'barcode' => $sellingUnit['barcode'] ?? null,
+                            'is_base_unit' => $sellingUnit['is_base_unit'] ?? false,
+                        ]);
+
+                } else {
+
+                    // New selling unit → CREATE
+                    $product->sellingUnits()->create([
+                        'display_name' => $sellingUnit['display_name'],
+                        'unit' => $sellingUnit['unit'],
+                        'conversion_qty' => $sellingUnit['conversion_qty'],
+                        'price' => $sellingUnit['price'],
+                        'sku' => $sellingUnit['sku'],
+                        'barcode' => $sellingUnit['barcode'] ?? null,
+                        'is_base_unit' => $sellingUnit['is_base_unit'] ?? false,
+                    ]);
+                }
+            }
+        });
+
+        return response()->json(
+            $product->load('sellingUnits')
+        );
     }
 
     /**
