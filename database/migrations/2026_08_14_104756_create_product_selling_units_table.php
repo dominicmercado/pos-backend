@@ -22,6 +22,7 @@ return new class extends Migration
             $table->string('barcode')->unique()->nullable();
             $table->boolean('is_base_unit');
             $table->unique(['product_id', 'display_name', 'conversion_qty']);
+            $table->boolean('is_active')->default(1);
             $table->timestamps();
         });
     }

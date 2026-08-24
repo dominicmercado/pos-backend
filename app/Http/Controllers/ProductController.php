@@ -7,18 +7,34 @@ use App\Http\Requests\UpdateProductRequest;
 use App\Models\Product;
 use App\Models\ProductSellingUnit;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::with('category')->withCount('sellingUnits')->paginate(10);
+        $products = Product::query()
+            ->with('category')
+            ->withCount('sellingUnits');
 
-        return response()->json($products);
+        if ($request->filled('search')) {
+            $search = $request->search;
+
+            $products->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhereHas('sellingUnits', function ($query) use ($search) {
+                        $query->where('sku', 'like', "%{$search}%")
+                            ->orWhere('barcode', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        if ($request->filled('category_id')) {
+            $products->where('category_id', $request->category_id);
+        }
+
+        return $products->paginate(20);
     }
 
     /**
@@ -77,6 +93,7 @@ class ProductController extends Controller
         ]);
 
         return response()->json([
+            'success' => true,
             'data' => $product,
         ]);
     }

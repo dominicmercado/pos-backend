@@ -30,4 +30,9 @@ class Product extends Model
     {
         return $this->hasMany(ProductSellingUnit::class);
     }
+
+    public function inventoryBatches()
+    {
+        return $this->hasMany(InventoryBatch::class);
+    }
 }

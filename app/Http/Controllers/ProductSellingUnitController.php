@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ProductSellingUnit;
 use App\Http\Requests\StoreProductSellingUnitRequest;
 use App\Http\Requests\UpdateProductSellingUnitRequest;
+use App\Models\ProductSellingUnit;
 
 class ProductSellingUnitController extends Controller
 {
@@ -13,7 +13,14 @@ class ProductSellingUnitController extends Controller
      */
     public function index()
     {
-        //
+        $sellingUnits = ProductSellingUnit::with('product')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $sellingUnits,
+        ]);
     }
 
     /**
