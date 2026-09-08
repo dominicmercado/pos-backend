@@ -9,7 +9,6 @@ return new class extends Migration
     /**
      * Run the migrations.
      */
-
     public function up(): void
     {
         Schema::create('products', function (Blueprint $table) {
@@ -22,11 +21,9 @@ return new class extends Migration
             $table->string('barcode')->unique()->nullable();
             $table->decimal('price', 10, 2);
             $table->string('product_type')->default('standard');
-            $table->decimal('reorder_level',12,3)->default(0);
-        
+            $table->decimal('reorder_level', 12, 3)->default(0);
+            $table->decimal('stock', 14, 3)->default(0);
             $table->boolean('is_active')->default(true);
-           
-
             $table->index('name');
             $table->index('product_type');
             $table->index('is_active');

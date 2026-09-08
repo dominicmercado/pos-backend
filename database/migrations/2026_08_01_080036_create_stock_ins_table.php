@@ -25,7 +25,7 @@ return new class extends Migration
                 ->constrained('users')
                 ->nullOnDelete();
             $table->timestamps();
-            $table->index('received_date');
+            $table->index('received_at');
         });
     }
 

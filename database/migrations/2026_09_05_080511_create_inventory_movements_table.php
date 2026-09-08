@@ -18,6 +18,11 @@ return new class extends Migration
                 ->constrained('products')
                 ->restrictOnDelete();
 
+            $table->foreignId('inventory_batch_id')
+                ->nullable()
+                ->constrained('inventory_batches')
+                ->nullOnDelete();
+
             $table->string('type', 30);
 
             $table->decimal('quantity', 14, 3);

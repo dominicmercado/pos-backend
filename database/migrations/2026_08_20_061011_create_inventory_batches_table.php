@@ -18,9 +18,9 @@ return new class extends Migration
                 ->constrained()
                 ->cascadeOnDelete();
 
-            $table->foreignId('stock_in_id')
+            $table->foreignId('stock_in_item_id')
                 ->nullable()
-                ->constrained('stock_ins')
+                ->constrained('stock_in_items')
                 ->nullOnDelete();
             $table->date('received_date');
             $table->string('batch_number')->nullable();

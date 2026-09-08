@@ -22,7 +22,7 @@ class DatabaseSeeder extends Seeder
             ProductSeeder::class,
             UserSeeder::class,
             SupplierSeeder::class,
-            InventorySeeder::class,
+          
         ]);
     }
 }

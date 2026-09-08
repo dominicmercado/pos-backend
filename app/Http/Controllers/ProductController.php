@@ -33,6 +33,8 @@ class ProductController extends Controller
             });
         }
 
+   
+
         return $products->paginate(20);
     }
 
@@ -89,7 +91,7 @@ class ProductController extends Controller
             'category',
             'components',
         ]);
-
+ 
         return response()->json([
             'success' => true,
             'data' => $product,
