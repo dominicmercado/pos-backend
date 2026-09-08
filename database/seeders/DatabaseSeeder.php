@@ -21,6 +21,8 @@ class DatabaseSeeder extends Seeder
             CategorySeeder::class,
             ProductSeeder::class,
             UserSeeder::class,
+            SupplierSeeder::class,
+            InventorySeeder::class,
         ]);
     }
 }

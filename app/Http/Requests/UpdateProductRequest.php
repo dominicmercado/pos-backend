@@ -2,28 +2,28 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Product;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
+        // Supports both:
+        // PUT /products/{product}
+        // and route model binding.
         $product = $this->route('product');
+
+        $productId = $product instanceof Product
+            ? $product->id
+            : $product;
 
         return [
             'name' => [
@@ -31,76 +31,69 @@ class UpdateProductRequest extends FormRequest
                 'string',
                 'max:255',
                 Rule::unique('products', 'name')
-                    ->ignore($product->id),
-            ],
-
-            'base_unit' => [
-                'required',
-                'string',
-                'max:100',
+                    ->ignore($productId),
             ],
 
             'category_id' => [
                 'nullable',
+                'integer',
                 'exists:categories,id',
             ],
 
-            'description' => [
-                'nullable',
+            'sku' => [
+                'required',
                 'string',
+                'max:100',
+                Rule::unique('products', 'sku')
+                    ->ignore($productId),
             ],
 
-            'reorder_level' => [
+            'barcode' => [
                 'nullable',
-                'integer',
+                'string',
+                'max:100',
+                Rule::unique('products', 'barcode')
+                    ->ignore($productId),
+            ],
+
+            'price' => [
+                'required',
+                'numeric',
                 'min:0',
             ],
 
-            'selling_units' => [
+            'product_type' => [
                 'required',
+                Rule::in([
+                    'standard',
+                    'composite',
+                ]),
+            ],
+
+            'reorder_level' => [
+                'required',
+                'numeric',
+                'min:0',
+            ],
+
+            /*
+             * Components are only required for composite products.
+             */
+            'components' => [
+                'required_if:product_type,composite',
                 'array',
-                'min:1',
             ],
 
-            'selling_units.*.unit' => [
-                'required',
-                'string',
-                'max:100',
+            'components.*.component_product_id' => [
+                'required_if:product_type,composite',
+                'integer',
+                'exists:products,id',
             ],
 
-            'selling_units.*.display_name' => [
-                'required',
-                'string',
-                'max:100',
-            ],
-
-            'selling_units.*.conversion_qty' => [
-                'required',
+            'components.*.quantity' => [
+                'required_if:product_type,composite',
                 'numeric',
                 'gt:0',
-            ],
-
-            'selling_units.*.price' => [
-                'required',
-                'numeric',
-                'gte:0',
-            ],
-
-            'selling_units.*.sku' => [
-                'nullable',
-                'string',
-                'max:100',
-            ],
-
-            'selling_units.*.barcode' => [
-                'nullable',
-                'string',
-                'max:100',
-            ],
-
-            'selling_units.*.is_base_unit' => [
-                'required',
-                'boolean',
             ],
         ];
     }
@@ -108,91 +101,41 @@ class UpdateProductRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $sellingUnits = $this->input('selling_units', []);
-
-            /*
-             * Exactly one base selling unit
-             */
-            $baseUnits = collect($sellingUnits)
-                ->where('is_base_unit', true);
-
-            if ($baseUnits->count() !== 1) {
-                $validator->errors()->add(
-                    'selling_units',
-                    'Exactly one base selling unit is required.'
-                );
-
+            if ($this->product_type !== 'composite') {
                 return;
             }
 
-            $baseUnit = $baseUnits->first();
+            $components = $this->input('components', []);
+
+            $ids = collect($components)
+                ->pluck('component_product_id');
 
             /*
-             * Base selling unit must match product base unit
+             * Prevent the same component from being
+             * added more than once.
              */
-            if (($baseUnit['unit'] ?? null) !== $this->input('base_unit')) {
+            if ($ids->count() !== $ids->unique()->count()) {
                 $validator->errors()->add(
-                    'selling_units',
-                    'The base selling unit must match the product base unit.'
+                    'components',
+                    'A component cannot be added more than once.'
                 );
             }
 
             /*
-             * Prevent duplicate unit + conversion quantity
-             */
-            $duplicates = collect($sellingUnits)
-                ->map(function ($unit) {
-                    return ($unit['unit'] ?? '')
-                        . ':'
-                        . ($unit['conversion_qty'] ?? '');
-                })
-                ->duplicates();
-
-            if ($duplicates->isNotEmpty()) {
-                $validator->errors()->add(
-                    'selling_units',
-                    'Duplicate selling units with the same unit and conversion quantity are not allowed.'
-                );
-            }
-
-            /*
-             * Prevent duplicate barcodes inside the submitted array
-             */
-            $barcodes = collect($sellingUnits)
-                ->pluck('barcode')
-                ->filter();
-
-            if ($barcodes->duplicates()->isNotEmpty()) {
-                $validator->errors()->add(
-                    'selling_units',
-                    'Duplicate barcodes are not allowed.'
-                );
-            }
-
-            /*
-             * Make sure the existing base unit cannot be changed
-             * to a different selling unit.
+             * Prevent a product from being a component
+             * of itself.
              */
             $product = $this->route('product');
 
-            $existingBaseUnit = $product->sellingUnits()
-                ->where('is_base_unit', true)
-                ->first();
+            $productId = $product instanceof Product
+                ? $product->id
+                : $product;
 
-            if ($existingBaseUnit) {
-                $submittedBaseUnit = collect($sellingUnits)
-                    ->firstWhere('is_base_unit', true);
-
-                if (
-                    !$submittedBaseUnit ||
-                    !empty($submittedBaseUnit['id']) &&
-                    (int) $submittedBaseUnit['id'] !== $existingBaseUnit->id
-                ) {
-                    $validator->errors()->add(
-                        'selling_units',
-                        'The existing base selling unit cannot be replaced.'
-                    );
-                }
+            if ($productId && $ids->contains((int) $productId)) {
+                $validator->errors()->add(
+                    'components',
+                    'A product cannot be a component of itself.'
+                );
             }
         });
     }

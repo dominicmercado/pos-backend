@@ -18,23 +18,23 @@ return new class extends Migration
                 ->constrained()
                 ->cascadeOnDelete();
 
+            $table->foreignId('stock_in_id')
+                ->nullable()
+                ->constrained('stock_ins')
+                ->nullOnDelete();
+            $table->date('received_date');
             $table->string('batch_number')->nullable();
 
-            $table->date('received_at');
-
-            $table->date('expiration_date')->nullable();
-
             $table->decimal('unit_cost', 12, 4);
-
-            $table->decimal('quantity', 12, 4);
-
-            $table->decimal('remaining_quantity', 12, 4);
+            $table->decimal('quantity_received', 12, 4);
+            $table->decimal('quantity_remaining', 12, 4);
 
             $table->foreignId('supplier_id')
                 ->nullable()
                 ->constrained()
                 ->nullOnDelete();
 
+            $table->date('expiration_date')->nullable();
             $table->string('purchase_reference')->nullable();
 
             $table->string('status')->default('active');
@@ -43,12 +43,17 @@ return new class extends Migration
 
             $table->index([
                 'product_id',
-                'status',
+                'quantity_remaining'
             ]);
 
-            $table->index([
+            $table->index([ 
                 'product_id',
-                'expiration_date',
+                'received_date'
+            ]);
+
+            $table->unique([
+                'product_id',
+                'batch_number'
             ]);
         });
     }

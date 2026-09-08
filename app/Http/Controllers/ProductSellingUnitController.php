@@ -13,14 +13,38 @@ class ProductSellingUnitController extends Controller
      */
     public function index()
     {
-        $sellingUnits = ProductSellingUnit::with('product')
-            ->orderBy('name')
-            ->get();
+         $sellingUnits = ProductSellingUnit::query()
+        ->with('product:id,name')
+        ->select([
+            'id',
+            'product_id',
+            'unit',
+            'display_name',
+            'conversion_qty',
+            'sku',
+            'barcode',
+            'price',
+        ])
+        ->orderBy('display_name')
+        ->get()
+        ->map(function ($unit) {
+            return [
+                'id' => $unit->id,
+                'product_id' => $unit->product_id,
+                'product_name' => $unit->product->name,
+                'unit' => $unit->unit,
+                'display_name' => $unit->display_name,
+                'conversion_qty' => $unit->conversion_qty,
+                'sku' => $unit->sku,
+                'barcode' => $unit->barcode,
+                'price' => $unit->price,
+            ];
+        });
 
-        return response()->json([
-            'success' => true,
-            'data' => $sellingUnits,
-        ]);
+    return response()->json([
+        'success' => true,
+        'data' => $sellingUnits,
+    ]);
     }
 
     /**

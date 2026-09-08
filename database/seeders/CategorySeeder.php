@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\Category;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class CategorySeeder extends Seeder
 {
@@ -15,33 +15,25 @@ class CategorySeeder extends Seeder
     {
         $categories = [
             'Beverages',
-            'Biscuits & Crackers',
-            'Bread & Bakery',
-            'Canned Goods',
-            'Candy & Chocolates',
             'Coffee & Tea',
-            'Condiments & Sauces',
-            'Cooking Essentials',
-            'Dairy Products',
-            'Frozen Foods',
-            'Instant Noodles',
-            'Laundry & Cleaning',
-            'Meat & Processed Meat',
-            'Personal Care',
-            'Pet Supplies',
-            'Rice & Grains',
             'Snacks',
-            'Spices & Seasonings',
-            'Toiletries',
-            'Household Supplies',
-            'School & Office Supplies',
-            'Others',
+            'Canned Goods',
+            'Instant Noodles',
+            'Condiments',
+            'Frozen Food',
+            'Confectionery',
+            'Personal Care',
+            'Household',
         ];
 
         foreach ($categories as $name) {
-            Category::create([
-                'name' => $name,
-            ]);
+            Category::updateOrCreate(
+                ['name' => $name],
+                [
+                    'slug' => Str::slug($name),
+                    'is_active' => true,
+                ]
+            );
         }
     }
 }

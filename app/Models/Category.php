@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 
 
-#[Fillable(['name','description',])]
+#[Fillable(['name','slug','is_active'])]
 class Category extends Model
 {
    

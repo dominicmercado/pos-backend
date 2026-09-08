@@ -5,33 +5,32 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Product;
-use App\Models\ProductSellingUnit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
     public function index(Request $request)
     {
         $products = Product::query()
-            ->with('category')
-            ->withCount('sellingUnits');
+            ->with('category');
 
         if ($request->filled('search')) {
             $search = $request->search;
 
             $products->where(function ($query) use ($search) {
                 $query->where('name', 'like', "%{$search}%")
-                    ->orWhereHas('sellingUnits', function ($query) use ($search) {
-                        $query->where('sku', 'like', "%{$search}%")
-                            ->orWhere('barcode', 'like', "%{$search}%");
-                    });
+                    ->orWhere('sku', 'like', "%{$search}%")
+                    ->orWhere('barcode', 'like', "%{$search}%");
             });
         }
 
-        if ($request->filled('category_id')) {
-            $products->where('category_id', $request->category_id);
+        if ($request->filled('category')) {
+            $products->whereHas('category', function ($query) use ($request) {
+                $query->where('name', $request->category);
+            });
         }
 
         return $products->paginate(20);
@@ -47,38 +46,37 @@ class ProductController extends Controller
      */
     public function store(StoreProductRequest $request): JsonResponse
     {
-        $validated = $request->validated();
+        $product = DB::transaction(function () use ($request) {
 
-        $product = DB::transaction(function () use ($validated) {
-
+            // Create the main product
             $product = Product::create([
-                'name' => $validated['name'],
-                'category_id' => $validated['category_id'] ?? null,
-                'base_unit' => $validated['base_unit'],
-                'description' => $validated['description'] ?? null,
-                'reorder_level' => $validated['reorder_level'],
+                'name' => $request->name,
+                'slug' => Str::slug($request->name),
+                'category_id' => $request->category_id,
+                'sku' => $request->sku,
+                'barcode' => $request->barcode,
+                'price' => $request->price,
+                'product_type' => $request->product_type,
+                'reorder_level' => $request->reorder_level,
             ]);
 
-            foreach ($validated['selling_units'] as $sellingUnit) {
-                ProductSellingUnit::create([
-                    'product_id' => $product->id,
-                    'display_name' => $sellingUnit['display_name'],
-                    'unit' => $sellingUnit['unit'],
-                    'conversion_qty' => $sellingUnit['conversion_qty'],
-                    'price' => $sellingUnit['price'],
-                    'sku' => $sellingUnit['sku'] ?? null,
-                    'barcode' => $sellingUnit['barcode'] ?? null,
-                    'is_base_unit' => $sellingUnit['is_base_unit'],
-                ]);
+            // Create components only for composite products
+            if ($request->product_type === 'composite') {
+                foreach ($request->components as $component) {
+                    $product->components()->create([
+                        'component_product_id' => $component['component_product_id'],
+
+                        'quantity' => $component['quantity'],
+                    ]);
+                }
             }
 
             return $product;
         });
 
         return response()->json([
-            'success' => true,
             'message' => 'Product created successfully.',
-            'data' => $product->load('sellingUnits'),
+            'data' => $product->load('components'),
         ], 201);
     }
 
@@ -89,7 +87,7 @@ class ProductController extends Controller
     {
         $product->load([
             'category',
-            'sellingUnits',
+            'components',
         ]);
 
         return response()->json([
@@ -107,64 +105,44 @@ class ProductController extends Controller
     ): JsonResponse {
         $validated = $request->validated();
 
-        DB::transaction(function () use ($validated, $product) {
+        return DB::transaction(function () use ($request, $product) {
 
             $product->update([
-                'name' => $validated['name'],
-                'category_id' => $validated['category_id'] ?? null,
-                'base_unit' => $validated['base_unit'],
-                'description' => $validated['description'] ?? null,
-                'reorder_level' => $validated['reorder_level'] ?? 0,
+                'name' => $request->name,
+                'category_id' => $request->category_id,
+                'sku' => $request->sku,
+                'barcode' => $request->barcode,
+                'price' => $request->price,
+                'product_type' => $request->product_type,
+                'reorder_level' => $request->reorder_level,
             ]);
 
-            $sellingUnits = $validated['selling_units'] ?? [];
+            /*
+             * Only composite products need components.
+             */
+            if ($request->product_type === 'composite') {
 
-            $existingIds = collect($sellingUnits)
-                ->pluck('id')
-                ->filter()
-                ->map(fn ($id) => (int) $id);
+                $product->components()->delete();
 
-            // Delete selling units removed from the edit form
-            $product->sellingUnits()
-                ->whereNotIn('id', $existingIds)
-                ->delete();
-
-            foreach ($sellingUnits as $sellingUnit) {
-
-                if (! empty($sellingUnit['id'])) {
-
-                    // Existing selling unit → UPDATE
-                    $product->sellingUnits()
-                        ->where('id', $sellingUnit['id'])
-                        ->update([
-                            'display_name' => $sellingUnit['display_name'],
-                            'unit' => $sellingUnit['unit'],
-                            'conversion_qty' => $sellingUnit['conversion_qty'],
-                            'price' => $sellingUnit['price'],
-                            'sku' => $sellingUnit['sku'],
-                            'barcode' => $sellingUnit['barcode'] ?? null,
-                            'is_base_unit' => $sellingUnit['is_base_unit'] ?? false,
-                        ]);
-
-                } else {
-
-                    // New selling unit → CREATE
-                    $product->sellingUnits()->create([
-                        'display_name' => $sellingUnit['display_name'],
-                        'unit' => $sellingUnit['unit'],
-                        'conversion_qty' => $sellingUnit['conversion_qty'],
-                        'price' => $sellingUnit['price'],
-                        'sku' => $sellingUnit['sku'],
-                        'barcode' => $sellingUnit['barcode'] ?? null,
-                        'is_base_unit' => $sellingUnit['is_base_unit'] ?? false,
+                foreach ($request->components as $component) {
+                    $product->components()->create([
+                        'component_product_id' => $component['component_product_id'],
+                        'quantity' => $component['quantity'],
                     ]);
                 }
+            } else {
+                /*
+                 * If product was changed from composite
+                 * back to standard, remove its components.
+                 */
+                $product->components()->delete();
             }
-        });
 
-        return response()->json(
-            $product->load('sellingUnits')
-        );
+            return response()->json([
+                'message' => 'Product updated successfully.',
+                'data' => $product->load('components'),
+            ]);
+        });
     }
 
     /**

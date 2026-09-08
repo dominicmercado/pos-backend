@@ -8,31 +8,33 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable(['name',
-    'base_unit',
+    'slug',
+    'sku',
     'category_id',
-    'description',
+    'barcode',
+    'product_type',
+    'price',
     'reorder_level',
     'is_active', ])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory;
 
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
     }
 
-    public function sellingUnits(): HasMany
-    {
-        return $this->hasMany(ProductSellingUnit::class);
-    }
-
     public function inventoryBatches()
     {
         return $this->hasMany(InventoryBatch::class);
     }
+
+    public function components()
+{
+    return $this->hasMany(ProductComponent::class);
+}
 }

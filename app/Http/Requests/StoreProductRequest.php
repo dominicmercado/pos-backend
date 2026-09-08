@@ -2,79 +2,81 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreProductRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
-            'name' => 'required|string|max:255|unique:products',
-            'base_unit' => 'required|string|max:100',
-            'category_id' => 'nullable|exists:categories,id',
-            'description' => 'nullable|string',
-            'reorder_level' => 'nullable|integer|min:0',
-            'selling_units' => [
+            'name' => [
                 'required',
+                'string',
+                'max:255',
+                'unique:products,name',
+            ],
+
+            'category_id' => [
+                'nullable',
+                'integer',
+                'exists:categories,id',
+            ],
+
+            'sku' => [
+                'required',
+                'string',
+                'max:100',
+                'unique:products,sku',
+            ],
+
+            'barcode' => [
+                'nullable',
+                'string',
+                'max:100',
+                'unique:products,barcode',
+            ],
+
+            'price' => [
+                'required',
+                'numeric',
+                'min:0',
+            ],
+
+            'product_type' => [
+                'required',
+                Rule::in([
+                    'standard',
+                    'composite',
+                ]),
+            ],
+
+            'reorder_level' => [
+                'required',
+                'numeric',
+                'min:0',
+            ],
+
+            'components' => [
+                'required_if:product_type,composite',
                 'array',
-                'min:1',
             ],
 
-            'selling_units.*.unit' => [
-                'required',
-                'string',
-                'max:100',
+            'components.*.component_product_id' => [
+                'required_if:product_type,composite',
+                'integer',
+                'exists:products,id',
             ],
 
-            'selling_units.*.display_name' => [
-                'required',
-                'string',
-                'max:100',
-            ],
-
-            'selling_units.*.conversion_qty' => [
-                'required',
+            'components.*.quantity' => [
+                'required_if:product_type,composite',
                 'numeric',
                 'gt:0',
-            ],
-
-            'selling_units.*.price' => [
-                'required',
-                'numeric',
-                'gte:0',
-            ],
-
-            'selling_units.*.sku' => [
-                'nullable',
-                'string',
-                'max:100',
-            ],
-
-            'selling_units.*.barcode' => [
-                'nullable',
-                'string',
-                'distinct',
-                'max:100',
-                'unique:product_selling_units,barcode',
-            ],
-
-            'selling_units.*.is_base_unit' => [
-                'required',
-                'boolean',
             ],
         ];
     }
@@ -82,42 +84,19 @@ class StoreProductRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $sellingUnits = $this->input('selling_units', []);
-
-            $baseUnits = collect($sellingUnits)
-                ->where('is_base_unit', true);
-
-            // Exactly one base selling unit
-            if ($baseUnits->count() !== 1) {
-                $validator->errors()->add(
-                    'selling_units',
-                    'Exactly one base selling unit is required.'
-                );
-
+            if ($this->product_type !== 'composite') {
                 return;
             }
 
-            $baseUnit = $baseUnits->first();
+            $components = $this->input('components', []);
 
-            // Base selling unit must match product base unit
-            if ($baseUnit['unit'] !== $this->input('base_unit')) {
+            $ids = collect($components)
+                ->pluck('component_product_id');
+
+            if ($ids->count() !== $ids->unique()->count()) {
                 $validator->errors()->add(
-                    'selling_units',
-                    'The base selling unit must match the product base unit.'
-                );
-            }
-
-            // Prevent duplicate unit + conversion quantity
-            $duplicates = collect($sellingUnits)
-                ->map(function ($unit) {
-                    return ($unit['unit'] ?? '').':'.($unit['conversion_qty'] ?? '');
-                })
-                ->duplicates();
-
-            if ($duplicates->isNotEmpty()) {
-                $validator->errors()->add(
-                    'selling_units',
-                    'Duplicate selling units with the same unit and conversion quantity are not allowed.'
+                    'components',
+                    'A component cannot be added more than once.'
                 );
             }
         });
